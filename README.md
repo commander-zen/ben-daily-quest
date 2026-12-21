@@ -14,4 +14,4 @@ Reaction (complexes), Person (projection, dark or admired), Dream, Image or voic
 Quotations are checked word for word against cited sources: Aion (CW 9ii §14, §15, §17, §423), CW 11 §131, CW 16 §470, CW 18 §507, Memories, Dreams, Reflections. Prompts are written in plain words, not copied from any guide. Inspired by Rafael Krüger's r/Jung guide.
 
 ## Deploy
-Any static host. On Vercel: import the repo, framework "Other", no build command, output directory = repo root.
+Any static host. On Vercel: framework "Other", no build command, output directory = repo root. Pushes to main deploy.
