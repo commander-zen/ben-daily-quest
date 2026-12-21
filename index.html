@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shadow Journal</title>
+<meta name="description" content="A private journal for meeting your shadow, built on C. G. Jung's own writings. Entries stay on your device.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shadow Journal">
+<meta name="theme-color" content="#0e0d12">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:dark;
+ --bg:#0e0d12;--card:#17151d;--raised:#201d28;--fg:#ece7dd;--muted:#b0a9b9;--faint:#8a8394;
+ --accent:#c9a46a;--accent-fg:#1a1408;--border:#2c2836;--danger:#e6877a;
+ --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+ --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 var(--sans);-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:18px 18px 32px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.25;margin:0 0 10px}
+h1{font-size:1.6rem}h2{font-size:1.3rem}h3{font-size:1.08rem}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}.small{font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:0 0 14px}
+.quote{font-family:var(--serif);font-style:italic;color:var(--fg);border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:10px 0}
+.quote cite{display:block;font-style:normal;font-family:var(--sans);font-size:.82rem;color:var(--muted);margin-top:4px}
+button,.btn{font:inherit;color:var(--fg);background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:12px 16px;cursor:pointer;min-height:48px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+.danger{color:var(--danger)}
+.link{background:none;border:none;color:var(--accent);padding:8px 0;min-height:0;text-decoration:underline;text-underline-offset:3px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.choice{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 16px}
+.choice b{display:block;font-family:var(--serif);font-size:1.08rem}
+.choice span{color:var(--muted);font-size:.92rem}
+label{display:block;font-weight:600;margin:14px 0 6px}
+label .hint{display:block;font-weight:400;color:var(--muted);font-size:.88rem}
+textarea,input[type=search]{width:100%;font:inherit;color:var(--fg);background:#121017;border:1px solid var(--border);border-radius:10px;padding:12px}
+textarea{min-height:96px;resize:vertical}
+nav{position:fixed;left:0;right:0;bottom:0;background:#121017;border-top:1px solid var(--border);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:160px;background:none;border:none;border-radius:10px;color:var(--muted);font-size:.86rem;padding:10px 4px;min-height:52px}
+nav button[aria-current=page]{color:var(--fg);background:var(--raised)}
+.entry-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tag{font-size:.78rem;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.answer{white-space:pre-wrap;margin:2px 0 10px}
+.q{color:var(--muted);font-size:.86rem;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.92rem;z-index:5}
+details summary{cursor:pointer;font-family:var(--serif);font-size:1.08rem;font-weight:600;padding:4px 0}
+details[open] summary{margin-bottom:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<nav aria-label="Main">
+ <button data-tab="today">Today</button>
+ <button data-tab="entries">Entries</button>
+ <button data-tab="attitude">Attitude</button>
+ <button data-tab="about">About</button>
+</nav>
+<input type="file" id="importFile" accept="application/json,.json" class="sr" aria-hidden="true" tabindex="-1">
+<script>
+"use strict";
+/* Shadow Journal. Everything is stored in this browser's localStorage on this
+   device. Nothing is sent anywhere (see the Content-Security-Policy above). */
+
+const KEY = "shadow-journal.v1";
+const FRESH_MARK = "shadow-journal.fresh-start";
+
+/* ---------- Content (plain words; quotes checked against cited sources) ---------- */
+const STEP = {id:"step", label:"What does this ask of me?", hint:"One small, concrete thing you'll actually do."};
+const KINDS = {
+ reaction:{
+  title:"A reaction", blurb:"An emotion bigger than the moment called for",
+  intro:"Jung saw a strong emotion as a sign that something unconscious has been touched. It isn't something you decide to have.",
+  quote:{text:"Emotion, incidentally, is not an activity of the individual but something that happens to him.", cite:"C. G. Jung, Aion, CW 9ii §15"},
+  fields:[
+   {id:"what", label:"What happened?"},
+   {id:"felt", label:"What did you feel, and how strongly?"},
+   {id:"before", label:"When have you felt this before?", hint:"What does it remind you of? Let it lead wherever it goes."},
+   {id:"figure", label:"If this part of you were a person, what would they be like?", hint:"How do they talk? What do they want?"},
+   {id:"purpose", label:"What might it be trying to do for you?", hint:"Jung asked where a reaction comes from, and also what it is for."}
+  ]},
+ person:{
+  title:"A person", blurb:"Someone who got under your skin, or whom you put on a pedestal",
+  intro:"We first meet our own unknown side out in other people. The shadow also holds good qualities, so admiration counts as much as dislike.",
+  quote:{text:"Projections change the world into the replica of one's own unknown face.", cite:"C. G. Jung, Aion, CW 9ii §17"},
+  fields:[
+   {id:"who", label:"Who, and what quality stands out in them?"},
+   {id:"felt", label:"How do you feel and act around them?"},
+   {id:"mine", label:"Where does this same quality live in you?", hint:"Even in a small, hidden or opposite form."},
+   {id:"grow", label:"If it's something you admire, what would it look like to grow it in yourself?"}
+  ]},
+ dream:{
+  title:"A dream", blurb:"Write it down before it fades",
+  intro:"Jung read a dream as a response to your conscious attitude, often showing what it leaves out. Start from your own associations, not a dream dictionary.",
+  quote:{text:"There is no rule, let alone a law, of dream interpretation.", cite:"C. G. Jung, CW 18 §507"},
+  fields:[
+   {id:"dream", label:"The dream, as you remember it", hint:"Writing it in the present tense can bring more back."},
+   {id:"felt", label:"How did you feel in it, and when you woke?"},
+   {id:"life", label:"What's going on in your life right now?"},
+   {id:"images", label:"Take the strongest images or people one by one. What does each bring to mind for you?"},
+   {id:"balance", label:"What attitude of yours might this dream be answering?"}
+  ]},
+ image:{
+  title:"An image or voice", blurb:"Talk with a figure, the way Jung did",
+  intro:"Jung's active imagination: let a mood, image or dream figure come up, then talk with it in writing while staying yourself. If it gets overwhelming, stop, look around the room and come back another day.",
+  quote:null,
+  fields:[
+   {id:"who", label:"Who or what appeared?", hint:"A dream figure, a mood, an image, a voice."},
+   {id:"dialogue", label:"The conversation", hint:"Let it speak in its own words. Answer as yourself."},
+   {id:"wants", label:"What did it want? What do you want?"}
+  ]},
+ free:{
+  title:"Just write", blurb:"Anything else",
+  intro:"", quote:null,
+  fields:[{id:"text", label:"What's on your mind?"}]}
+};
+const ATTITUDE = [
+ {id:"values", label:"What do you value most?"},
+ {id:"self", label:"How do you see yourself? How would a close friend describe you?"},
+ {id:"despise", label:"What kind of person do you look down on, or can't stand?"},
+ {id:"never", label:"What would you never let yourself be?"},
+ {id:"type", label:"Which comes first for you?", hint:"Thinking it through, or how it feels. Facts in front of you, or possibilities. The world outside, or your inner world. Jung called these your type."}
+];
+const LEARN = [
+ {t:"What the shadow is", body:"The shadow is the part of yourself you don't know, or don't want to know. Jung describes it as \u201cthe thing a person has no wish to be\u201d (CW 16 §470). It grows out of your conscious attitude: what you value, how you see yourself and what you reject.",
+  quote:{text:"Everyone carries a shadow, and the less it is embodied in the individual's conscious life, the blacker and denser it is.", cite:"C. G. Jung, Psychology and Religion, CW 11 §131"}},
+ {t:"Facing it takes effort", body:"For Jung, meeting the shadow is not a trick or a feeling. It means admitting that dark parts of your personality are real and yours.",
+  quote:{text:"The shadow is a moral problem that challenges the whole ego-personality, for no one can become conscious of the shadow without considerable moral effort.", cite:"C. G. Jung, Aion, CW 9ii §14"}},
+ {t:"It isn't only dark", body:"The shadow also holds good things you never let yourself have.",
+  quote:{text:"\u2026does not consist only of morally reprehensible tendencies, but also displays a number of good qualities, such as normal instincts, appropriate reactions, realistic insights, creative impulses, etc.", cite:"C. G. Jung, Aion, CW 9ii §423"}},
+ {t:"Reactions and complexes", body:"When an emotion grips you out of proportion, a complex has usually been touched: a cluster of memories and feelings with a life of its own. Jung treated these as the clearest doorway to the unconscious. Writing down what set it off and what it reminds you of is how you start to see it."},
+ {t:"Projection", body:"What we don't know in ourselves, we first see in others: the person we can't stand, or the one we idealize. Taking a projection back means finding that quality in yourself.",
+  quote:{text:"Projections change the world into the replica of one's own unknown face.", cite:"C. G. Jung, Aion, CW 9ii §17"}},
+ {t:"Dreams", body:"Jung saw dreams as balancing a one-sided conscious attitude. He worked from the dreamer's own life and associations, and late in life warned against fixed rules.",
+  quote:{text:"There is no rule, let alone a law, of dream interpretation.", cite:"C. G. Jung, CW 18 §507"}},
+ {t:"Active imagination", body:"Jung's other main method, described in his 1916 essay \u201cThe Transcendent Function\u201d (CW 8). You let an image or mood come up, then you engage it as yourself, often in writing, as Jung did in his own notebooks. He mostly used it inside analysis, so go gently."},
+ {t:"Insight into action", body:"Understanding isn't the end. Jung wrote that what you learn from the unconscious asks something of how you live. That's why every entry here ends with one small step.",
+  quote:{text:"Insight into them must be converted into an ethical obligation.", cite:"C. G. Jung, Memories, Dreams, Reflections"}}
+];
+
+/* ---------- Storage ---------- */
+function blank(){ return {version:1, attitude:{}, entries:[], draft:null, created:new Date().toISOString()}; }
+function load(){
+ try{ const raw = localStorage.getItem(KEY); if(!raw) return blank();
+  const d = JSON.parse(raw); if(!d || !Array.isArray(d.entries)) return blank();
+  d.attitude = d.attitude || {}; return d; }catch(e){ return blank(); }
+}
+let S;
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); return true; }catch(e){ toast("Couldn't save. Is storage full or turned off?"); return false; } }
+
+/* First run of this version on a device: wipe anything an older app left on
+   this same site, so the journal starts fresh. Runs once. */
+async function freshStart(){
+ if(localStorage.getItem(FRESH_MARK)) return false;
+ try{ localStorage.clear(); }catch(e){}
+ try{ sessionStorage.clear(); }catch(e){}
+ try{ if(window.indexedDB && indexedDB.databases){ const dbs = await indexedDB.databases(); for(const db of dbs){ if(db && db.name) indexedDB.deleteDatabase(db.name); } } }catch(e){}
+ try{ if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){ for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } }catch(e){}
+ try{ if(window.caches && caches.keys){ for(const k of await caches.keys()) await caches.delete(k); } }catch(e){}
+ try{ localStorage.setItem(FRESH_MARK, new Date().toISOString()); }catch(e){}
+ return true;
+}
+
+/* ---------- Helpers ---------- */
+const $ = (s,el=document)=>el.querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const uid = ()=> Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function fmtDate(iso){ try{ return new Date(iso).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"}); }catch(e){ return iso; } }
+function fmtTime(iso){ try{ return new Date(iso).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); }catch(e){ return ""; } }
+function quoteHTML(q){ return q ? `<blockquote class="quote">\u201c${esc(q.text)}\u201d<cite>${esc(q.cite)}</cite></blockquote>` : ""; }
+let toastTimer;
+function toast(msg){ let t=$(".toast"); if(!t){ t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.remove(),2600); }
+function hasText(fields){ return Object.values(fields||{}).some(v=>String(v||"").trim()); }
+
+/* The most recent saved step that hasn't been checked yet. */
+/* A journal day runs until 4 AM, so a late-night entry belongs to that night. */
+function dayKey(iso){ const t = new Date(iso); t.setHours(t.getHours()-4); return t.toDateString(); }
+function pendingStep(){
+ const withStep = S.entries.filter(e=>String(e.step||"").trim());
+ if(!withStep.length) return null;
+ const last = withStep[0]; // entries are newest first
+ if(last.stepCheck) return null;
+ return dayKey(last.created) === dayKey(new Date().toISOString()) ? null : last; // ask from the next day on
+}
+
+/* ---------- Views ---------- */
+let tab = "today";
+function go(t){ tab=t; render(); window.scrollTo(0,0); }
+function render(){
+ document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
+ const app = $("#app");
+ if(tab==="today") app.innerHTML = S.draft ? viewEntryForm() : viewToday();
+ else if(tab==="entries") app.innerHTML = viewEntries();
+ else if(tab==="attitude") app.innerHTML = viewAttitude();
+ else if(tab==="about") app.innerHTML = viewAbout();
+ else if(tab==="entry") app.innerHTML = viewEntry(currentEntry);
+}
+
+function viewToday(){
+ const p = pendingStep();
+ const first = !S.entries.length;
+ let h = `<h1>Today</h1><p class="muted">${esc(fmtDate(new Date().toISOString()))}</p>`;
+ if(first && !hasText(S.attitude)){
+  h += `<div class="card"><h3>Before your first entry</h3><p class="muted">Jung started from the conscious attitude: what you value and what you reject. A few minutes on that shows where your shadow is likely to be.</p><button class="link" data-go="attitude">Describe your attitude</button></div>`;
+ }
+ if(p){
+  h += `<div class="card"><h3>Last time you said you'd</h3><p class="answer">${esc(p.step)}</p><p class="muted small">From ${esc(fmtDate(p.created))}. Did you?</p>
+  <div class="row"><button data-check="yes">Yes</button><button data-check="partly">Partly</button><button data-check="no">No</button><button class="link" data-check="skip">Skip</button></div></div>`;
+ }
+ h += `<h2>What came up?</h2>`;
+ for(const k of ["reaction","person","dream","image"]){
+  h += `<button class="choice" data-kind="${k}"><b>${esc(KINDS[k].title)}</b><span>${esc(KINDS[k].blurb)}</span></button>`;
+ }
+ h += `<button class="link" data-kind="free">Or just write</button>`;
+ return h;
+}
+
+function viewEntryForm(){
+ const d = S.draft, k = KINDS[d.kind];
+ let h = `<h1>${esc(k.title)}</h1>`;
+ if(k.intro) h += `<p class="muted">${esc(k.intro)}</p>`;
+ h += quoteHTML(k.quote);
+ h += `<form id="entryForm" autocomplete="off">`;
+ for(const f of k.fields){
+  h += `<label for="f-${f.id}">${esc(f.label)}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:""}</label><textarea id="f-${f.id}" data-field="${f.id}" ${f.id==="dialogue"||f.id==="dream"||f.id==="text"?'style="min-height:180px"':""}>${esc(d.fields[f.id]||"")}</textarea>`;
+ }
+ if(d.kind!=="free"){
+  h += `<div class="card" style="margin-top:18px"><label for="f-step" style="margin-top:0">${esc(STEP.label)}<span class="hint">${esc(STEP.hint)}</span></label><textarea id="f-step" data-field="step" style="min-height:70px">${esc(d.step||"")}</textarea>${quoteHTML(LEARN[7].quote)}</div>`;
+ }
+ h += `<p class="muted small">Every box is optional. It saves as you type.</p><div class="row"><button type="submit" class="primary">Save entry</button><button type="button" data-discard>Discard</button></div></form>`;
+ return h;
+}
+
+function entrySummary(e){
+ const k = KINDS[e.kind]||KINDS.free;
+ const first = k.fields.map(f=>e.fields[f.id]).find(v=>String(v||"").trim()) || e.step || "";
+ return String(first).slice(0,140);
+}
+let query = "";
+function viewEntries(){
+ let h = `<h1>Entries</h1><input type="search" id="search" placeholder="Search your entries" value="${esc(query)}" aria-label="Search your entries">`;
+ const q = query.trim().toLowerCase();
+ const list = S.entries.filter(e=> !q || JSON.stringify([e.fields,e.step]).toLowerCase().includes(q));
+ h += `<p class="muted small" style="margin-top:10px">${list.length} ${list.length===1?"entry":"entries"}</p>`;
+ if(!S.entries.length) h += `<p class="muted">Nothing here yet. Your entries will show up here, newest first.</p>`;
+ for(const e of list){
+  h += `<button class="choice" data-open="${esc(e.id)}"><span class="tag">${esc((KINDS[e.kind]||KINDS.free).title)}</span><b style="font-size:1rem">${esc(fmtDate(e.created))}</b><span>${esc(entrySummary(e))}</span></button>`;
+ }
+ return h;
+}
+
+let currentEntry = null;
+function viewEntry(id){
+ const e = S.entries.find(x=>x.id===id); if(!e) return viewEntries();
+ const k = KINDS[e.kind]||KINDS.free;
+ let h = `<button class="link" data-go="entries">\u2190 All entries</button><div class="entry-head"><h1>${esc(k.title)}</h1></div><p class="muted">${esc(fmtDate(e.created))}, ${esc(fmtTime(e.created))}</p>`;
+ for(const f of k.fields){ const v=e.fields[f.id]; if(String(v||"").trim()) h += `<p class="q">${esc(f.label)}</p><p class="answer">${esc(v)}</p>`; }
+ if(String(e.step||"").trim()){
+  const c = {yes:"Done",partly:"Partly done",no:"Not done",skip:"Not checked"}[e.stepCheck]||"Not checked yet";
+  h += `<div class="card"><p class="q" style="margin-top:0">${esc(STEP.label)}</p><p class="answer">${esc(e.step)}</p><p class="muted small">${esc(c)}</p></div>`;
+ }
+ h += `<button class="danger" data-delete="${esc(e.id)}">Delete this entry</button>`;
+ return h;
+}
+
+function viewAttitude(){
+ let h = `<h1>Your conscious attitude</h1><p class="muted">The shadow forms around what your conscious attitude rejects. Jung calls it \u201cthe thing a person has no wish to be\u201d (CW 16 §470). Answer honestly and change it any time.</p><form id="attForm" autocomplete="off">`;
+ for(const f of ATTITUDE){ h += `<label for="a-${f.id}">${esc(f.label)}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:""}</label><textarea id="a-${f.id}" data-att="${f.id}">${esc(S.attitude[f.id]||"")}</textarea>`; }
+ h += `<p class="muted small">Saves as you type.</p></form>`;
+ return h;
+}
+
+function viewAbout(){
+ let h = `<h1>About</h1><p class="muted">A plain journal for meeting your shadow, built as closely as possible on C. G. Jung's own writings. Tap a card to read it.</p>`;
+ for(const l of LEARN){ h += `<details class="card"><summary>${esc(l.t)}</summary><p>${esc(l.body)}</p>${quoteHTML(l.quote)}</details>`; }
+ h += `<details class="card"><summary>Where this comes from</summary>
+ <p>The prompts are written in plain words from Jung's own ideas. Jung never used the phrase \u201cshadow work\u201d; he spoke of becoming conscious of the shadow and integrating it. Quotations are from the English Collected Works (CW, by volume and paragraph) and <i>Memories, Dreams, Reflections</i>.</p>
+ <p>Further reading:</p><ul>
+ <li>C. G. Jung, <i>Aion</i>, chapter 2, \u201cThe Shadow\u201d (CW 9ii)</li>
+ <li>C. G. Jung, \u201cThe Transcendent Function\u201d (CW 8)</li>
+ <li>C. G. Jung, <i>Memories, Dreams, Reflections</i></li>
+ <li>Robert A. Johnson, <i>Inner Work</i> and <i>Owning Your Own Shadow</i></li>
+ <li>Rafael Kr\u00fcger, \u201cThe Definitive Shadow Work Guide,\u201d on the r/Jung community, which started this project</li></ul></details>`;
+ h += `<div class="card"><h3>A journal, not therapy</h3><p class="muted">Jung did this work with a trained partner beside him. If what comes up feels like too much, put it down and talk to someone you trust or a therapist. In the US, you can call or text 988 any time to reach the Suicide &amp; Crisis Lifeline.</p></div>`;
+ h += `<div class="card"><h3>Your entries stay on this device</h3><p class="muted">There's no account and no server. Entries are saved only in this browser on this device, so nobody else can read them, including whoever made this app. On iPhone, use Share \u2192 Add to Home Screen and open it from there: Safari can clear a website's saved data after a week without use, but Apple says Home Screen web apps keep theirs. Export now and then as a backup.</p>
+ <div class="row"><button data-export>Export entries</button><button data-import>Import from a file</button></div>
+ <p style="margin-top:14px"><button class="danger" data-wipe>Delete everything</button></p></div>`;
+ return h;
+}
+
+/* ---------- Actions ---------- */
+function startEntry(kind){ S.draft = {kind, fields:{}, step:"", started:new Date().toISOString()}; save(); render(); window.scrollTo(0,0); const t=$("textarea"); if(t) t.focus({preventScroll:true}); }
+function saveEntry(){
+ const d = S.draft; if(!d) return;
+ if(!hasText(d.fields) && !String(d.step||"").trim()){ toast("Nothing written yet."); return; }
+ S.entries.unshift({id:uid(), kind:d.kind, created:new Date().toISOString(), fields:d.fields, step:String(d.step||"").trim(), stepCheck:null});
+ S.draft = null; if(save()) toast("Saved. Goodnight."); render(); window.scrollTo(0,0);
+}
+function checkStep(v){ const p = pendingStep(); if(!p) return; p.stepCheck = v; p.checkedAt = new Date().toISOString(); save(); render(); }
+
+function exportData(){
+ const blob = new Blob([JSON.stringify({app:"shadow-journal", exported:new Date().toISOString(), data:S}, null, 2)], {type:"application/json"});
+ const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+ a.download = `shadow-journal-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click();
+ setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function validImport(obj){
+ const d = obj && obj.app==="shadow-journal" ? obj.data : null;
+ if(!d || !Array.isArray(d.entries)) return null;
+ const entries = d.entries.filter(e=>e && typeof e.id==="string" && typeof e.created==="string" && e.fields && typeof e.fields==="object")
+  .map(e=>({id:e.id, kind:KINDS[e.kind]?e.kind:"free", created:e.created, fields:Object.fromEntries(Object.entries(e.fields).map(([k,v])=>[k,String(v==null?"":v)])), step:String(e.step||""), stepCheck:["yes","partly","no","skip"].includes(e.stepCheck)?e.stepCheck:null}));
+ const attitude = {}; if(d.attitude && typeof d.attitude==="object") for(const f of ATTITUDE) if(d.attitude[f.id]!=null) attitude[f.id]=String(d.attitude[f.id]);
+ return {entries, attitude};
+}
+function mergeImport(imp){
+ const have = new Set(S.entries.map(e=>e.id)); let added = 0;
+ for(const e of imp.entries) if(!have.has(e.id)){ S.entries.push(e); added++; }
+ S.entries.sort((a,b)=> b.created.localeCompare(a.created));
+ for(const [k,v] of Object.entries(imp.attitude)) if(!String(S.attitude[k]||"").trim()) S.attitude[k]=v;
+ save(); return added;
+}
+
+/* ---------- Events ---------- */
+document.addEventListener("click", e=>{
+ const b = e.target.closest("button, [data-go]"); if(!b) return;
+ if(b.dataset.tab){ go(b.dataset.tab); return; }
+ if(b.dataset.go){ go(b.dataset.go); return; }
+ if(b.dataset.kind){ startEntry(b.dataset.kind); return; }
+ if(b.dataset.check){ checkStep(b.dataset.check); return; }
+ if(b.dataset.open){ currentEntry=b.dataset.open; tab="entry"; render(); window.scrollTo(0,0); return; }
+ if(b.hasAttribute("data-discard")){ if(!hasText(S.draft&&S.draft.fields) && !String(S.draft&&S.draft.step||"").trim() || confirm("Discard this entry?")){ S.draft=null; save(); render(); } return; }
+ if(b.dataset.delete){ if(confirm("Delete this entry? This can't be undone.")){ S.entries=S.entries.filter(x=>x.id!==b.dataset.delete); save(); go("entries"); } return; }
+ if(b.hasAttribute("data-export")){ exportData(); return; }
+ if(b.hasAttribute("data-import")){ $("#importFile").click(); return; }
+ if(b.hasAttribute("data-wipe")){ if(confirm("Delete every entry and your attitude notes from this device? Export first if you want a copy. This can't be undone.")){ S=blank(); save(); toast("Everything deleted."); go("today"); } return; }
+});
+document.addEventListener("input", e=>{
+ const t = e.target;
+ if(t.dataset.field && S.draft){ if(t.dataset.field==="step") S.draft.step=t.value; else S.draft.fields[t.dataset.field]=t.value; save(); }
+ else if(t.dataset.att){ S.attitude[t.dataset.att]=t.value; save(); }
+ else if(t.id==="search"){ query=t.value; const pos=t.selectionStart; render(); const s=$("#search"); s.focus(); try{s.setSelectionRange(pos,pos);}catch(_){} }
+});
+document.addEventListener("submit", e=>{ if(e.target.id==="entryForm"){ e.preventDefault(); saveEntry(); } else e.preventDefault(); });
+$("#importFile").addEventListener("change", async e=>{
+ const f = e.target.files && e.target.files[0]; e.target.value=""; if(!f) return;
+ try{ const imp = validImport(JSON.parse(await f.text())); if(!imp){ toast("That isn't a Shadow Journal export."); return; }
+  const n = mergeImport(imp); toast(`Imported ${n} new ${n===1?"entry":"entries"}.`); render(); }
+ catch(err){ toast("Couldn't read that file."); }
+});
+
+/* ---------- Start ---------- */
+(async function(){
+ await freshStart();
+ S = load();
+ try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+ render();
+})();
+</script>
+</body>
+</html>
