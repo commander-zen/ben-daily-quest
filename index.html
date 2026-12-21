@@ -124,6 +124,35 @@ const KINDS = {
   intro:"", quote:null,
   fields:[{id:"text", label:"What's on your mind?"}]}
 };
+/* Filled-in examples (made up, for showing how an entry can look). */
+const EXAMPLES = {
+ reaction:{what:"My partner moved my keys and I snapped at them.", felt:"Anger, way out of proportion. 8 out of 10.", before:"As a kid, when my things got moved or thrown out without asking.", figure:"A guard dog. Always on watch, sure someone is about to take what's mine.", purpose:"It protects me from feeling powerless. It also keeps people at a distance.", step:"Tell my partner the keys thing isn't really about keys."},
+ person:{who:"A coworker who talks over everyone in meetings. Loud and sure of themselves.", felt:"Irritated. I go quiet and stew.", mine:"I have strong opinions too and swallow them. Maybe what bugs me is that they say theirs.", grow:"I admire that they aren't afraid to be heard.", step:"Say one opinion out loud in tomorrow's meeting."},
+ dream:{dream:"I'm back in my old school. I can't find the classroom and the test has already started.", felt:"Panic, then relief when I woke up.", life:"A big review at work on Friday.", images:"School: being judged. The lost classroom: not knowing where I fit.", balance:"I act calm about Friday. The dream says I'm not.", step:"Prepare for 30 minutes tomorrow instead of pretending I'm fine."},
+ image:{who:"The guard dog from my last reaction entry.", dialogue:"Me: Why do you bark so much?\nDog: Because nobody else watches out for you.\nMe: What if I did?\nDog: Then I could rest.", wants:"It wants to know I'll look after myself. I want it to stop biting the people I love.", step:"Next time it barks, pause and name it before I react."}
+};
+
+/* First-open walkthrough. */
+const GUIDE = [
+ {t:"What this is", body:["A private journal for getting to know the side of you that you don't see. Jung called it the shadow: \u201cthe thing a person has no wish to be\u201d (CW 16 §470).","It isn't only bad. It also holds good things you never let yourself have, like anger that could help you say no, or a talent you gave up on."]},
+ {t:"Where it shows up", body:["You can't look at the shadow head on. You catch it in four places, and each is a kind of entry here:","\u2022 A reaction: an emotion bigger than the moment called for.\n\u2022 A person: someone you can't stand, or put on a pedestal.\n\u2022 A dream.\n\u2022 An image or voice: a mood or figure that keeps coming back."]},
+ {t:"How an entry works", body:["When one of those happens, pick it on Today and answer what you can. Every box is optional, and five minutes is plenty.","Each entry ends with one small thing you'll actually do. Next time, the journal asks if you did it. Jung said insight only counts once it changes how you live."]},
+ {t:"What to expect", body:["Nothing gets revealed in one night. Write a few times a week.","After a few weeks, read back through Entries. The same feelings, people and stories will keep showing up. Those repeats are what you're looking for."]},
+ {t:"Where to start", body:["Your attitude page takes about five minutes. Below your answers, the journal turns them into questions about your shadow. Or skip it and write about something from today."], last:true}
+];
+
+/* Turn attitude answers into shadow questions (templates; nothing leaves the device). */
+function attitudeQuestions(a){
+ const q = [];
+ const v = k => String(a[k]||"").trim();
+ if(v("despise")) q.push({from:"You can't stand", said:v("despise"), ask:"Where might this live in you, even in a small or hidden form? When did you last do something like it?"});
+ if(v("never")) q.push({from:"You'd never let yourself be", said:v("never"), ask:"What would happen if you were, a little? What might it give you that you've been going without?"});
+ if(v("values")) q.push({from:"You value", said:v("values"), ask:"When has holding to this cost you, or the people near you? What part of you gets pushed aside to keep it?"});
+ if(v("self")) q.push({from:"You see yourself as", said:v("self"), ask:"What side of you doesn't fit this picture? Who has seen it?"});
+ if(v("type")) q.push({from:"What comes first for you", said:v("type"), ask:"Jung thought the side you use least stays mostly unconscious. What's the opposite of what you wrote, and where does it catch you off guard?"});
+ return q;
+}
+
 const ATTITUDE = [
  {id:"values", label:"What do you value most?"},
  {id:"self", label:"How do you see yourself? How would a close friend describe you?"},
@@ -195,6 +224,7 @@ function pendingStep(){
 
 /* ---------- Views ---------- */
 let tab = "today";
+let guideStep = 0;
 function go(t){ tab=t; render(); window.scrollTo(0,0); }
 function render(){
  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
@@ -204,6 +234,7 @@ function render(){
  else if(tab==="attitude") app.innerHTML = viewAttitude();
  else if(tab==="about") app.innerHTML = viewAbout();
  else if(tab==="entry") app.innerHTML = viewEntry(currentEntry);
+ else if(tab==="guide") app.innerHTML = viewGuide();
 }
 
 function viewToday(){
@@ -217,7 +248,7 @@ function viewToday(){
   h += `<div class="card"><h3>Last time you said you'd</h3><p class="answer">${esc(p.step)}</p><p class="muted small">From ${esc(fmtDate(p.created))}. Did you?</p>
   <div class="row"><button data-check="yes">Yes</button><button data-check="partly">Partly</button><button data-check="no">No</button><button class="link" data-check="skip">Skip</button></div></div>`;
  }
- h += `<h2>What came up?</h2>`;
+ h += `<h2>What came up?</h2><p class="muted small">Pick the one that happened today. <button class="link" data-guide>How this works</button></p>`;
  for(const k of ["reaction","person","dream","image"]){
   h += `<button class="choice" data-kind="${k}"><b>${esc(KINDS[k].title)}</b><span>${esc(KINDS[k].blurb)}</span></button>`;
  }
@@ -225,14 +256,37 @@ function viewToday(){
  return h;
 }
 
+function viewGuide(){
+ const g = GUIDE[guideStep];
+ let h = `<p class="muted small">How this works · ${guideStep+1} of ${GUIDE.length}</p><h1>${esc(g.t)}</h1>`;
+ for(const para of g.body) h += `<p class="answer">${esc(para)}</p>`;
+ if(g.last){
+  h += `<div class="row" style="margin-top:18px"><button class="primary" data-guide-end="attitude">Describe my attitude</button><button data-guide-end="today">Write about today</button></div>`;
+ } else {
+  h += `<div class="row" style="margin-top:18px"><button class="primary" data-guide-next>Next</button>${guideStep>0?'<button data-guide-back>Back</button>':''}</div><p><button class="link" data-guide-end="today">Skip</button></p>`;
+ }
+ return h;
+}
+
+function exampleHTML(kind){
+ const ex = EXAMPLES[kind]; if(!ex) return "";
+ const k = KINDS[kind];
+ let h = `<details class="card"><summary>See a filled-in example</summary><p class="muted small">Made up, to show how an entry can look. Yours can be shorter.</p>`;
+ for(const f of k.fields) if(ex[f.id]) h += `<p class="q">${esc(f.label)}</p><p class="answer">${esc(ex[f.id])}</p>`;
+ if(ex.step) h += `<p class="q">${esc(STEP.label)}</p><p class="answer">${esc(ex.step)}</p>`;
+ return h + `</details>`;
+}
+
 function viewEntryForm(){
  const d = S.draft, k = KINDS[d.kind];
  let h = `<h1>${esc(k.title)}</h1>`;
  if(k.intro) h += `<p class="muted">${esc(k.intro)}</p>`;
  h += quoteHTML(k.quote);
+ h += exampleHTML(d.kind);
  h += `<form id="entryForm" autocomplete="off">`;
  for(const f of k.fields){
-  h += `<label for="f-${f.id}">${esc(f.label)}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:""}</label><textarea id="f-${f.id}" data-field="${f.id}" ${f.id==="dialogue"||f.id==="dream"||f.id==="text"?'style="min-height:180px"':""}>${esc(d.fields[f.id]||"")}</textarea>`;
+  const lab = (d.kind==="free" && d.prompt) ? d.prompt : f.label;
+  h += `<label for="f-${f.id}">${esc(lab)}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:""}</label><textarea id="f-${f.id}" data-field="${f.id}" ${f.id==="dialogue"||f.id==="dream"||f.id==="text"?'style="min-height:180px"':""}>${esc(d.fields[f.id]||"")}</textarea>`;
  }
  if(d.kind!=="free"){
   h += `<div class="card" style="margin-top:18px"><label for="f-step" style="margin-top:0">${esc(STEP.label)}<span class="hint">${esc(STEP.hint)}</span></label><textarea id="f-step" data-field="step" style="min-height:70px">${esc(d.step||"")}</textarea>${quoteHTML(LEARN[7].quote)}</div>`;
@@ -264,7 +318,7 @@ function viewEntry(id){
  const e = S.entries.find(x=>x.id===id); if(!e) return viewEntries();
  const k = KINDS[e.kind]||KINDS.free;
  let h = `<button class="link" data-go="entries">\u2190 All entries</button><div class="entry-head"><h1>${esc(k.title)}</h1></div><p class="muted">${esc(fmtDate(e.created))}, ${esc(fmtTime(e.created))}</p>`;
- for(const f of k.fields){ const v=e.fields[f.id]; if(String(v||"").trim()) h += `<p class="q">${esc(f.label)}</p><p class="answer">${esc(v)}</p>`; }
+ for(const f of k.fields){ const v=e.fields[f.id]; if(String(v||"").trim()) h += `<p class="q">${esc(e.kind==="free"&&e.prompt?e.prompt:f.label)}</p><p class="answer">${esc(v)}</p>`; }
  if(String(e.step||"").trim()){
   const c = {yes:"Done",partly:"Partly done",no:"Not done",skip:"Not checked"}[e.stepCheck]||"Not checked yet";
   h += `<div class="card"><p class="q" style="margin-top:0">${esc(STEP.label)}</p><p class="answer">${esc(e.step)}</p><p class="muted small">${esc(c)}</p></div>`;
@@ -274,14 +328,22 @@ function viewEntry(id){
 }
 
 function viewAttitude(){
- let h = `<h1>Your conscious attitude</h1><p class="muted">The shadow forms around what your conscious attitude rejects. Jung calls it \u201cthe thing a person has no wish to be\u201d (CW 16 §470). Answer honestly and change it any time.</p><form id="attForm" autocomplete="off">`;
+ let h = `<h1>Your conscious attitude</h1><p class="muted">Jung thought the shadow forms around what your conscious attitude rejects. Your answers here aren't the insight. They're raw material: below them, the journal turns each one into a question about your shadow.</p><form id="attForm" autocomplete="off">`;
  for(const f of ATTITUDE){ h += `<label for="a-${f.id}">${esc(f.label)}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:""}</label><textarea id="a-${f.id}" data-att="${f.id}">${esc(S.attitude[f.id]||"")}</textarea>`; }
- h += `<p class="muted small">Saves as you type.</p></form>`;
+ h += `<p class="muted small">Saves as you type.</p></form><div id="attQs">${attitudeQsHTML()}</div>`;
+ return h;
+}
+
+function attitudeQsHTML(){
+ const qs = attitudeQuestions(S.attitude);
+ if(!qs.length) return `<div class="card"><h3>What this points to</h3><p class="muted">Answer any question above, and a question about your shadow will show up here.</p></div>`;
+ let h = `<h2 style="margin-top:22px">What this points to</h2><p class="muted small">Pick one that stings a little. That's usually the one worth writing about.</p>`;
+ qs.forEach((q,i)=>{ h += `<div class="card"><p class="q" style="margin-top:0">${esc(q.from)}</p><p class="answer">\u201c${esc(q.said)}\u201d</p><p>${esc(q.ask)}</p><button class="link" data-askq="${i}">Write about this</button></div>`; });
  return h;
 }
 
 function viewAbout(){
- let h = `<h1>About</h1><p class="muted">A plain journal for meeting your shadow, built as closely as possible on C. G. Jung's own writings. Tap a card to read it.</p>`;
+ let h = `<h1>About</h1><p class="muted">A plain journal for meeting your shadow, built as closely as possible on C. G. Jung's own writings.</p><p><button data-guide>How to use this journal</button></p><p class="muted small">Tap a card to read it.</p>`;
  for(const l of LEARN){ h += `<details class="card"><summary>${esc(l.t)}</summary><p>${esc(l.body)}</p>${quoteHTML(l.quote)}</details>`; }
  h += `<details class="card"><summary>Where this comes from</summary>
  <p>The prompts are written in plain words from Jung's own ideas. Jung never used the phrase \u201cshadow work\u201d; he spoke of becoming conscious of the shadow and integrating it. Quotations are from the English Collected Works (CW, by volume and paragraph) and <i>Memories, Dreams, Reflections</i>.</p>
@@ -299,11 +361,13 @@ function viewAbout(){
 }
 
 /* ---------- Actions ---------- */
-function startEntry(kind){ S.draft = {kind, fields:{}, step:"", started:new Date().toISOString()}; save(); render(); window.scrollTo(0,0); const t=$("textarea"); if(t) t.focus({preventScroll:true}); }
+function startEntry(kind, prompt){ S.draft = {kind, fields:{}, step:"", started:new Date().toISOString()}; if(prompt) S.draft.prompt = prompt; save(); render(); window.scrollTo(0,0); const t=$("textarea"); if(t) t.focus({preventScroll:true}); }
 function saveEntry(){
  const d = S.draft; if(!d) return;
  if(!hasText(d.fields) && !String(d.step||"").trim()){ toast("Nothing written yet."); return; }
- S.entries.unshift({id:uid(), kind:d.kind, created:new Date().toISOString(), fields:d.fields, step:String(d.step||"").trim(), stepCheck:null});
+ const entry = {id:uid(), kind:d.kind, created:new Date().toISOString(), fields:d.fields, step:String(d.step||"").trim(), stepCheck:null};
+ if(d.prompt) entry.prompt = d.prompt;
+ S.entries.unshift(entry);
  S.draft = null; if(save()) toast("Saved. Goodnight."); render(); window.scrollTo(0,0);
 }
 function checkStep(v){ const p = pendingStep(); if(!p) return; p.stepCheck = v; p.checkedAt = new Date().toISOString(); save(); render(); }
@@ -318,7 +382,7 @@ function validImport(obj){
  const d = obj && obj.app==="shadow-journal" ? obj.data : null;
  if(!d || !Array.isArray(d.entries)) return null;
  const entries = d.entries.filter(e=>e && typeof e.id==="string" && typeof e.created==="string" && e.fields && typeof e.fields==="object")
-  .map(e=>({id:e.id, kind:KINDS[e.kind]?e.kind:"free", created:e.created, fields:Object.fromEntries(Object.entries(e.fields).map(([k,v])=>[k,String(v==null?"":v)])), step:String(e.step||""), stepCheck:["yes","partly","no","skip"].includes(e.stepCheck)?e.stepCheck:null}));
+  .map(e=>({id:e.id, kind:KINDS[e.kind]?e.kind:"free", created:e.created, ...(typeof e.prompt==="string"?{prompt:e.prompt}:{}), fields:Object.fromEntries(Object.entries(e.fields).map(([k,v])=>[k,String(v==null?"":v)])), step:String(e.step||""), stepCheck:["yes","partly","no","skip"].includes(e.stepCheck)?e.stepCheck:null}));
  const attitude = {}; if(d.attitude && typeof d.attitude==="object") for(const f of ATTITUDE) if(d.attitude[f.id]!=null) attitude[f.id]=String(d.attitude[f.id]);
  return {entries, attitude};
 }
@@ -336,6 +400,11 @@ document.addEventListener("click", e=>{
  if(b.dataset.tab){ go(b.dataset.tab); return; }
  if(b.dataset.go){ go(b.dataset.go); return; }
  if(b.dataset.kind){ startEntry(b.dataset.kind); return; }
+ if(b.hasAttribute("data-guide")){ guideStep=0; go("guide"); return; }
+ if(b.hasAttribute("data-guide-next")){ guideStep=Math.min(guideStep+1,GUIDE.length-1); render(); window.scrollTo(0,0); return; }
+ if(b.hasAttribute("data-guide-back")){ guideStep=Math.max(guideStep-1,0); render(); window.scrollTo(0,0); return; }
+ if(b.dataset.guideEnd){ S.guideSeen=true; save(); go(b.dataset.guideEnd); return; }
+ if(b.dataset.askq){ const q=attitudeQuestions(S.attitude)[+b.dataset.askq]; if(q){ tab="today"; startEntry("free", `${q.from}: \u201c${q.said}\u201d. ${q.ask}`); } return; }
  if(b.dataset.check){ checkStep(b.dataset.check); return; }
  if(b.dataset.open){ currentEntry=b.dataset.open; tab="entry"; render(); window.scrollTo(0,0); return; }
  if(b.hasAttribute("data-discard")){ if(!hasText(S.draft&&S.draft.fields) && !String(S.draft&&S.draft.step||"").trim() || confirm("Discard this entry?")){ S.draft=null; save(); render(); } return; }
@@ -347,7 +416,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{
  const t = e.target;
  if(t.dataset.field && S.draft){ if(t.dataset.field==="step") S.draft.step=t.value; else S.draft.fields[t.dataset.field]=t.value; save(); }
- else if(t.dataset.att){ S.attitude[t.dataset.att]=t.value; save(); }
+ else if(t.dataset.att){ S.attitude[t.dataset.att]=t.value; save(); const box=$("#attQs"); if(box) box.innerHTML=attitudeQsHTML(); }
  else if(t.id==="search"){ query=t.value; const pos=t.selectionStart; render(); const s=$("#search"); s.focus(); try{s.setSelectionRange(pos,pos);}catch(_){} }
 });
 document.addEventListener("submit", e=>{ if(e.target.id==="entryForm"){ e.preventDefault(); saveEntry(); } else e.preventDefault(); });
@@ -363,6 +432,7 @@ $("#importFile").addEventListener("change", async e=>{
  await freshStart();
  S = load();
  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+ if(!S.guideSeen && !S.draft){ tab="guide"; guideStep=0; }
  render();
 })();
 </script>
